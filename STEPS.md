@@ -54,7 +54,9 @@ Douyin, Apple Podcasts, LinkedIn. Optional spare rows: X, YouTube, GitHub.
 - Fill `check_date` (YYYY-MM-DD) and `source` (where you looked) on every row
   you actually checked. Rows missing either stay `unchecked` automatically.
 - Never edit the `status` column by hand — it is a formula:
-  `=IF(OR(E="",G=""),"unchecked",E)`. Cleared count = rows whose status is
+  `=IF(OR(E="",G=""),"unchecked",E)`. The OR condition is TRUE when either
+  operand is empty, so a row with a filled availability but no check date
+  still shows `unchecked`. Cleared count = rows whose status is
   `available` exactly.
 - Keep `similar_accounts` verbatim; paraphrasing defeats the audit trail.
 

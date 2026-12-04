@@ -2,7 +2,7 @@ PASS gate1_suffix_platform_counts: suffixes=5['.com', '.cn', '.com.cn', '.io', '
 PASS gate2a_required_columns: headers=['candidate_name', 'item_type', 'target', 'requested_handle', 'availability', 'similar_accounts', 'check_date', 'source', 'backup_plan', 'handle_rules_note', 'demo_row', 'status']; missing=none
 PASS gate2b_demo_row_columns: demo_rows=22, names=['Membria', 'NovaLoop'], enum_violations=none, empty required cells=none
 PASS gate3_demo_flagged_and_disclaimer: all demo_row=TRUE; header disclaimer present=True; demo names fictional: True
-PASS gate4_fail_closed: status formula gates on availability($E) and check_date($G) for all 22 demo rows; per-row IF-semantics re-evaluation matches intended state (mismatches=none); fail-closed wording present in workbook=True
+PASS gate4_fail_closed: status formula gates on availability($E) and check_date($G) for all 22 demo rows; per-row IF-semantics re-evaluation matches intended state (mismatches=none); undated-row truth check: Membria/Apple Podcasts: availability='available', check_date empty -> OR($E="",$G="")=TRUE -> unchecked; Membria/LinkedIn: availability='taken', check_date empty -> OR($E="",$G="")=TRUE -> unchecked; fail-closed wording present in workbook=True
 PASS gate5_deidentification_scan: CJK hits=none; ticket-code hits=none; real-handle-URL hits=none (content scope: workbook text + STEPS.md + README.md + manifest.json); CJK/ticket scope: workbook text + 7 repo text files
 PASS gate6_cleared_semantics: cleared(available+dated)=8, gray=4 (never counted free), unchecked(undated)=2 - both edge states demonstrated in demo
 

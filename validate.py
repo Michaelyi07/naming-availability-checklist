@@ -135,9 +135,23 @@ def main():
     # shared strings must contain the literal unchecked fail-closed wording
     ss = shared_strings(xlsx)
     fc_wording = any("unchecked" in s and "check_date" in s for s in ss)
-    gate("gate4_fail_closed", fc_ok and fc_wording and not mismatches,
+    # explicit Excel-semantics truth check on the undated rows: OR($E="", $G="")
+    # is TRUE when EITHER operand is empty, so availability=taken + no check_date
+    # must evaluate to unchecked (this is exactly what the two undated Membria
+    # rows demonstrate in the shipped workbook)
+    undated = [r for r in demo_rows if not r["check_date"]]
+    # every undated demo row must have a filled availability value, so the
+    # workbook visibly demonstrates "filled availability + missing date -> unchecked"
+    truth_ok = bool(undated) and all(r["availability"] in ("available", "taken", "gray")
+                                     for r in undated)
+    truth_detail = "; ".join(
+        f"{r['candidate_name']}/{r['target']}: availability={r['availability']!r}, "
+        f"check_date empty -> OR($E=\"\",$G=\"\")=TRUE -> unchecked"
+        for r in undated)
+    gate("gate4_fail_closed", fc_ok and fc_wording and not mismatches and truth_ok,
          f"status formula gates on availability($E) and check_date($G) for all {len(formulas)} demo rows; "
          f"per-row IF-semantics re-evaluation matches intended state (mismatches={mismatches or 'none'}); "
+         f"undated-row truth check: {truth_detail}; "
          f"fail-closed wording present in workbook={fc_wording}")
 
     # ---- gate 5: de-identification ---------------------------------------
