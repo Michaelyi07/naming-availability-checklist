@@ -26,11 +26,11 @@ DEMO_NAMES = set(MANIFEST["demo_names"])
 REQUIRED_COLUMNS = {"availability", "similar_accounts", "backup_plan",
                     "check_date", "source", "demo_row", "status"}
 
-# De-identification blocklist: client/project names, platform of purchase, real handles.
-BLOCKLIST = [
-    "会员空间", "member space", "s1-brand-017", "clawhunt", "bobo",
-    "daoye", "novaloop_labs inc", "membria inc",
-]
+# De-identification: pattern-based (no client-identifying literals inside this
+# repo). 5a: any CJK character (deliverable docs are English; CJK strings would
+# leak order-family context). 5b: infra/purchase-channel/agent tokens.
+CJK = re.compile(r"[\u4e00-\u9fff]")
+INFRA_TOKENS = re.compile(r"\b(clawhunt|daoye|bobo)\b|s\d+-brand-\d+", re.IGNORECASE)
 # Word-adjacent real-brand handles that must NOT appear as observations.
 REAL_HANDLE_BLOCKLIST = ["twitter.com/", "instagram.com/", "facebook.com/", "weibo.com/", "zhihu.com/"]
 
@@ -129,11 +129,13 @@ def main():
         if Path(f).exists():
             texts.append(Path(f).read_text(encoding="utf-8"))
     joined = "\n".join(t.lower() for t in texts)
-    hits = [b for b in BLOCKLIST if b.lower() in joined]
+    cjk_hits = sorted({t for t in texts if CJK.search(t)})[:5]
+    infra_hits = sorted(set(INFRA_TOKENS.findall(joined)))
     rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in joined]
-    gate("gate5_deidentification_scan", not hits and not rhits,
-         f"blocklist hits={hits or 'none'}; real-handle-URL hits={rhits or 'none'}; "
-         f"scanned workbook shared strings + STEPS.md + README.md + manifest.json")
+    gate("gate5_deidentification_scan", not cjk_hits and not infra_hits and not rhits,
+         f"CJK hits={cjk_hits or 'none'}; infra-token hits={infra_hits or 'none'}; "
+         f"real-handle-URL hits={rhits or 'none'}; "
+         f"scanned workbook text + STEPS.md + README.md + manifest.json")
 
     # ---- cleared-count sanity (semantics, per fail-closed rule) ------------
     cleared = sum(1 for r in demo_rows if (r["availability"] == "available" and r["check_date"]))
