@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "order": "domain & social account availability checklist",
+  "enum": ["available", "taken", "gray"],
+  "gray_definition": "parked, expired-pending, or squatted - never counted as free",
+  "fail_closed_rule": "any row without availability AND a dated check entry (check_date) stays status=unchecked and is excluded from cleared counts; cleared counts only include rows whose status is 'available'",
+  "min": {"suffixes": 4, "platforms": 6},
+  "suffixes": [".com", ".cn", ".com.cn", ".io", ".ai"],
+  "platforms": [
+    {"name": "WeChat Official Account", "required": true},
+    {"name": "WeChat Channels", "required": true},
+    {"name": "Xiaohongshu", "required": true},
+    {"name": "Douyin", "required": true},
+    {"name": "Apple Podcasts", "required": true, "note": "named single-source row representing the 'podcast platforms' category from the brief"},
+    {"name": "LinkedIn", "required": true},
+    {"name": "X", "required": false},
+    {"name": "YouTube", "required": false},
+    {"name": "GitHub", "required": false}
+  ],
+  "columns": [
+    "candidate_name", "item_type", "target", "requested_handle",
+    "availability", "similar_accounts", "check_date", "source",
+    "backup_plan", "handle_rules_note", "demo_row", "status"
+  ],
+  "demo_names": ["NovaLoop", "Membria"],
+  "demo_check_dates_are_fictional": true
+}

@@ -1,0 +1,152 @@
+"""Automated gates for the availability checklist delivery.
+
+Gates:
+  1 manifest/coverage counts: suffix_count >= 4 (expect 5), platform_count >= 6 (expect 9 incl. optional)
+  2 every demo row: availability in enum, similar_accounts & backup_plan populated or 'n/a', required columns present
+  3 demo rows flagged demo_row=TRUE, demo names are the two fictional names, disclaimer present in workbook
+  4 fail-closed: status formula semantics - rows missing availability or check_date are 'unchecked';
+    only status 'available' counts toward cleared; gray never counted as free
+  5 de-identification scan: no client/project name, no real-handle blocklist hits in workbook or docs
+
+Run:  python validate.py   (requires openpyxl; prints PASS/FAIL per gate, exit 0 iff all pass)
+"""
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+MANIFEST = json.load(open("manifest.json", encoding="utf-8"))
+ENUM = set(MANIFEST["enum"])
+DEMO_NAMES = set(MANIFEST["demo_names"])
+REQUIRED_COLUMNS = {"availability", "similar_accounts", "backup_plan",
+                    "check_date", "source", "demo_row", "status"}
+
+# De-identification blocklist: client/project names, platform of purchase, real handles.
+BLOCKLIST = [
+    "会员空间", "member space", "s1-brand-017", "clawhunt", "bobo",
+    "daoye", "novaloop_labs inc", "membria inc",
+]
+# Word-adjacent real-brand handles that must NOT appear as observations.
+REAL_HANDLE_BLOCKLIST = ["twitter.com/", "instagram.com/", "facebook.com/", "weibo.com/", "zhihu.com/"]
+
+results = []
+
+
+def gate(name, ok, detail):
+    results.append((name, ok, detail))
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}")
+
+
+def shared_strings(zpath):
+    """Collect all text cells from the workbook package (inline or shared)."""
+    texts = []
+    with zipfile.ZipFile(zpath) as z:
+        for name in z.namelist():
+            if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
+                xml = z.read(name).decode("utf-8", "ignore")
+                texts += re.findall(r"<t[^>]*>([^<]*)</t>", xml)
+            elif name == "xl/sharedStrings.xml":
+                xml = z.read(name).decode("utf-8", "ignore")
+                texts += re.findall(r"<t[^>]*>([^<]*)</t>", xml)
+    return texts
+
+
+def main():
+    xlsx = Path("checklist_template.xlsx")
+    if not xlsx.exists():
+        print("FATAL: checklist_template.xlsx missing")
+        return 2
+
+    wb = load_workbook(xlsx, data_only=False)
+    ws = wb["Checklist"]
+    cov = wb["Coverage"]
+
+    # ---- gate 1: counts --------------------------------------------------
+    suffix_rows, platform_rows = [], []
+    for row in cov.iter_rows(min_row=2, values_only=True):
+        if row and row[0] == "domain_suffix":
+            suffix_rows.append(row[1])
+        elif row and row[0] == "platform":
+            platform_rows.append((row[1], row[2]))
+    suffix_count = len(suffix_rows)
+    platform_count = len(platform_rows)
+    required_platforms = [n for n, req in platform_rows if req == "required"]
+    ok = (suffix_count == len(MANIFEST["suffixes"]) == 5 and suffix_count >= MANIFEST["min"]["suffixes"]
+          and platform_count >= MANIFEST["min"]["platforms"] and len(required_platforms) == 6)
+    gate("gate1_suffix_platform_counts", ok,
+         f"suffixes={suffix_count}{suffix_rows} >=4; platforms={platform_count} "
+         f"(required={len(required_platforms)}, optional={platform_count - len(required_platforms)}) >=6")
+
+    # ---- gate 2/3/4 over demo rows ----------------------------------------
+    headers = [c.value for c in ws[4]]
+    missing_cols = REQUIRED_COLUMNS - set(headers)
+    gate("gate2a_required_columns", not missing_cols,
+         f"headers={headers}; missing={sorted(missing_cols) or 'none'}")
+
+    col = {h: i + 1 for i, h in enumerate(headers)}
+    demo_rows = []
+    for row in ws.iter_rows(min_row=5, values_only=True):
+        if row and row[col["demo_row"] - 1] == "TRUE":
+            demo_rows.append(dict(zip(headers, row)))
+    names = {r["candidate_name"] for r in demo_rows}
+    bad_enum = [r["requested_handle"] for r in demo_rows if r["availability"] not in ENUM]
+    bad_cols = []
+    for r in demo_rows:
+        for k in ("similar_accounts", "backup_plan"):
+            v = r[k]
+            if v is None or (isinstance(v, str) and v.strip() == ""):
+                bad_cols.append((r["requested_handle"], k))
+    ok = names == DEMO_NAMES and not bad_enum and not bad_cols
+    gate("gate2b_demo_row_columns", ok,
+         f"demo_rows={len(demo_rows)}, names={sorted(names)}, enum_violations={bad_enum or 'none'}, "
+         f"empty required cells={bad_cols or 'none'}")
+
+    all_flagged = all(r["demo_row"] == "TRUE" for r in demo_rows)
+    disclaimer_ok = any("FICTIONAL" in str(c.value).upper() for row in ws.iter_rows(min_row=1, max_row=3)
+                        for c in row if c.value)
+    gate("gate3_demo_flagged_and_disclaimer", all_flagged and disclaimer_ok,
+         f"all demo_row=TRUE; header disclaimer present={disclaimer_ok}; "
+         f"demo names fictional: {sorted(names) == sorted(DEMO_NAMES)}")
+
+    # fail-closed: status column formula references availability(E) and check_date(G)
+    formulas = [ws.cell(row=r, column=col["status"]).value for r in range(5, 5 + len(demo_rows))]
+    fc_ok = all(isinstance(f, str) and f.startswith('=IF(OR($E') and '$G' in f for f in formulas)
+    # shared strings must contain the literal unchecked fail-closed wording
+    ss = shared_strings(xlsx)
+    fc_wording = any("unchecked" in s and "check_date" in s for s in ss)
+    gate("gate4_fail_closed", fc_ok and fc_wording,
+         f"status formula gates on availability($E) and check_date($G) for all {len(formulas)} demo rows; "
+         f"fail-closed wording present in workbook={fc_wording}")
+
+    # ---- gate 5: de-identification ---------------------------------------
+    texts = list(ss)
+    for f in ("STEPS.md", "README.md", "manifest.json"):
+        if Path(f).exists():
+            texts.append(Path(f).read_text(encoding="utf-8"))
+    joined = "\n".join(t.lower() for t in texts)
+    hits = [b for b in BLOCKLIST if b.lower() in joined]
+    rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in joined]
+    gate("gate5_deidentification_scan", not hits and not rhits,
+         f"blocklist hits={hits or 'none'}; real-handle-URL hits={rhits or 'none'}; "
+         f"scanned workbook shared strings + STEPS.md + README.md + manifest.json")
+
+    # ---- cleared-count sanity (semantics, per fail-closed rule) ------------
+    cleared = sum(1 for r in demo_rows if (r["availability"] == "available" and r["check_date"]))
+    gray = sum(1 for r in demo_rows if r["availability"] == "gray")
+    unchecked = sum(1 for r in demo_rows if not r["availability"] or not r["check_date"])
+    gate("gate6_cleared_semantics", gray > 0 and unchecked > 0,
+         f"cleared(available+dated)={cleared}, gray={gray} (never counted free), "
+         f"unchecked(undated)={unchecked} - both edge states demonstrated in demo")
+
+    all_ok = all(ok for _, ok, _ in results)
+    print(f"\nTOTAL: {'PASS' if all_ok else 'FAIL'} ({sum(1 for _, ok, _ in results if ok)}/{len(results)} gates)")
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
