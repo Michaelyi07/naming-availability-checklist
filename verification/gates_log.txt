@@ -3,7 +3,7 @@ PASS gate2a_required_columns: headers=['candidate_name', 'item_type', 'target', 
 PASS gate2b_demo_row_columns: demo_rows=22, names=['Membria', 'NovaLoop'], enum_violations=none, empty required cells=none
 PASS gate3_demo_flagged_and_disclaimer: all demo_row=TRUE; header disclaimer present=True; demo names fictional: True
 PASS gate4_fail_closed: status formula gates on availability($E) and check_date($G) for all 22 demo rows; per-row IF-semantics re-evaluation matches intended state (mismatches=none); undated-row truth check: Membria/Apple Podcasts: availability='available', check_date empty -> OR($E="",$G="")=TRUE -> unchecked; Membria/LinkedIn: availability='taken', check_date empty -> OR($E="",$G="")=TRUE -> unchecked; fail-closed wording present in workbook=True
-PASS gate5_deidentification_scan: CJK hits=none; ticket-code hits=none; real-handle-URL hits=none (content scope: workbook text + STEPS.md + README.md + manifest.json); CJK/ticket scope: workbook text + 7 repo text files
+PASS gate5_deidentification_scan: CJK hits=none (scope: demo-row observation data + 7 repo text files; structural labels out of scope so end users may name platforms in any language); ticket-code hits=none (scope: all workbook text + repo files); real-handle-URL hits=none (scope: demo-row observation data)
 PASS gate6_cleared_semantics: cleared(available+dated)=8, gray=4 (never counted free), unchecked(undated)=2 - both edge states demonstrated in demo
 
 TOTAL: PASS (7/7 gates)

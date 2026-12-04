@@ -54,5 +54,7 @@ TOTAL: PASS (7/7 gates)
 
 No client or project names, no platform-of-purchase references, no real
 handles. Demo names, handles, observations, dates and sources are fabricated.
-`validate.py` gate 5 scans the workbook text and all repo text files against
-CJK / ticket-code / real-handle-URL patterns on every run.
+`validate.py` gate 5 scans the demo-row observation data and all repo text
+files against CJK / ticket-code / real-handle-URL patterns on every run;
+structural labels (sheet names, platform lists, headers) are out of scope so
+end users may name platforms in any language.

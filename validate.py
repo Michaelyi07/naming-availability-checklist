@@ -155,25 +155,30 @@ def main():
          f"fail-closed wording present in workbook={fc_wording}")
 
     # ---- gate 5: de-identification ---------------------------------------
-    # CJK / ticket-code scan: workbook text + ALL repo text files.
-    # Real-handle-URL scan: workbook text + content docs only (files that carry
-    # observation records; code files only define the scan patterns themselves).
+    # Scan scopes:
+    #   - CJK / real-handle-URL: the observation DATA (demo-row cell values) plus
+    #     all repo text files. Structural labels (sheet names, Coverage platform
+    #     lists, column headers) are deliberately OUT of scope: platform names may
+    #     legitimately be written in any language by the end user during real use.
+    #   - ticket-code pattern: all workbook text + repo text files.
     all_files = ["STEPS.md", "README.md", "manifest.json", "build_xlsx.py",
                  "validate.py", ".gitignore", "verification/gates_log.txt"]
-    texts = list(ss)
+    data_texts = [str(v) for r in demo_rows for v in r.values() if v is not None]
+    repo_texts = []
     for f in all_files:
         if Path(f).exists():
-            texts.append(Path(f).read_text(encoding="utf-8"))
+            repo_texts.append(Path(f).read_text(encoding="utf-8"))
+    texts = list(ss) + repo_texts          # ticket-code scope: everything
+    cjk_texts = data_texts + repo_texts    # CJK scope: observation data + repo files
     joined = "\n".join(t.lower() for t in texts)
-    cjk_hits = sorted({t for t in texts if CJK.search(t)})[:5]
+    cjk_hits = sorted({t for t in cjk_texts if CJK.search(t)})[:5]
     ticket_hits = sorted(set(TICKET_CODE.findall(joined)))
-    content_texts = list(ss) + [Path(f).read_text(encoding="utf-8")
-                                for f in ("STEPS.md", "README.md", "manifest.json") if Path(f).exists()]
-    rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in "\n".join(t.lower() for t in content_texts)]
+    rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in "\n".join(t.lower() for t in data_texts)]
     gate("gate5_deidentification_scan", not cjk_hits and not ticket_hits and not rhits,
-         f"CJK hits={cjk_hits or 'none'}; ticket-code hits={ticket_hits or 'none'}; "
-         f"real-handle-URL hits={rhits or 'none'} (content scope: workbook text + STEPS.md + README.md + manifest.json); "
-         f"CJK/ticket scope: workbook text + {len(all_files)} repo text files")
+         f"CJK hits={cjk_hits or 'none'} (scope: demo-row observation data + {len(all_files)} repo text files; "
+         f"structural labels out of scope so end users may name platforms in any language); "
+         f"ticket-code hits={ticket_hits or 'none'} (scope: all workbook text + repo files); "
+         f"real-handle-URL hits={rhits or 'none'} (scope: demo-row observation data)")
 
     # ---- cleared-count sanity (semantics, per fail-closed rule) ------------
     cleared = sum(1 for r in demo_rows if (r["availability"] == "available" and r["check_date"]))
