@@ -28,9 +28,10 @@ REQUIRED_COLUMNS = {"availability", "similar_accounts", "backup_plan",
 
 # De-identification: pattern-based (no client-identifying literals inside this
 # repo). 5a: any CJK character (deliverable docs are English; CJK strings would
-# leak order-family context). 5b: infra/purchase-channel/agent tokens.
+# leak order-family context). 5b: order-family ticket-code pattern.
+# (purchase-channel/agent tokens are covered by the repo-side preflight scan.)
 CJK = re.compile(r"[\u4e00-\u9fff]")
-INFRA_TOKENS = re.compile(r"\b(clawhunt|daoye|bobo)\b|s\d+-brand-\d+", re.IGNORECASE)
+TICKET_CODE = re.compile(r"s\d+-brand-\d+", re.IGNORECASE)
 # Word-adjacent real-brand handles that must NOT appear as observations.
 REAL_HANDLE_BLOCKLIST = ["twitter.com/", "instagram.com/", "facebook.com/", "weibo.com/", "zhihu.com/"]
 
@@ -130,10 +131,10 @@ def main():
             texts.append(Path(f).read_text(encoding="utf-8"))
     joined = "\n".join(t.lower() for t in texts)
     cjk_hits = sorted({t for t in texts if CJK.search(t)})[:5]
-    infra_hits = sorted(set(INFRA_TOKENS.findall(joined)))
+    ticket_hits = sorted(set(TICKET_CODE.findall(joined)))
     rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in joined]
-    gate("gate5_deidentification_scan", not cjk_hits and not infra_hits and not rhits,
-         f"CJK hits={cjk_hits or 'none'}; infra-token hits={infra_hits or 'none'}; "
+    gate("gate5_deidentification_scan", not cjk_hits and not ticket_hits and not rhits,
+         f"CJK hits={cjk_hits or 'none'}; ticket-code hits={ticket_hits or 'none'}; "
          f"real-handle-URL hits={rhits or 'none'}; "
          f"scanned workbook text + STEPS.md + README.md + manifest.json")
 

@@ -3,7 +3,7 @@ PASS gate2a_required_columns: headers=['candidate_name', 'item_type', 'target', 
 PASS gate2b_demo_row_columns: demo_rows=22, names=['Membria', 'NovaLoop'], enum_violations=none, empty required cells=none
 PASS gate3_demo_flagged_and_disclaimer: all demo_row=TRUE; header disclaimer present=True; demo names fictional: True
 PASS gate4_fail_closed: status formula gates on availability($E) and check_date($G) for all 22 demo rows; fail-closed wording present in workbook=True
-PASS gate5_deidentification_scan: CJK hits=none; infra-token hits=none; real-handle-URL hits=none; scanned workbook text + STEPS.md + README.md + manifest.json
+PASS gate5_deidentification_scan: CJK hits=none; ticket-code hits=none; real-handle-URL hits=none; scanned workbook text + STEPS.md + README.md + manifest.json
 PASS gate6_cleared_semantics: cleared(available+dated)=8, gray=4 (never counted free), unchecked(undated)=2 - both edge states demonstrated in demo
 
 TOTAL: PASS (7/7 gates)
