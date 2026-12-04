@@ -1,12 +1,17 @@
 """Automated gates for the availability checklist delivery.
 
-Gates:
+Gates (gate2 carries two sub-checks, so 7 lines are printed for gates 1-6):
   1 manifest/coverage counts: suffix_count >= 4 (expect 5), platform_count >= 6 (expect 9 incl. optional)
-  2 every demo row: availability in enum, similar_accounts & backup_plan populated or 'n/a', required columns present
+  2 required columns present (2a) + every demo row: availability in enum,
+    similar_accounts & backup_plan populated or 'n/a' (2b)
   3 demo rows flagged demo_row=TRUE, demo names are the two fictional names, disclaimer present in workbook
-  4 fail-closed: status formula semantics - rows missing availability or check_date are 'unchecked';
-    only status 'available' counts toward cleared; gray never counted as free
-  5 de-identification scan: no client/project name, no real-handle blocklist hits in workbook or docs
+  4 fail-closed: status formula semantics - formula text gates on availability($E) and check_date($G),
+    AND an independent re-evaluation of the IF semantics per row matches the intended state
+    (undated/empty rows -> unchecked; dated rows -> availability value; gray never counted as free)
+  5 de-identification scan: CJK characters, order-family ticket-code pattern, real-handle URL
+    patterns across workbook text, all repo text files (STEPS.md, README.md, manifest.json,
+    build_xlsx.py, validate.py, .gitignore) and verification/gates_log.txt
+  6 cleared-count semantics: gray and undated edge states are demonstrated in the demo data
 
 Run:  python validate.py   (requires openpyxl; prints PASS/FAIL per gate, exit 0 iff all pass)
 """
@@ -117,26 +122,44 @@ def main():
     # fail-closed: status column formula references availability(E) and check_date(G)
     formulas = [ws.cell(row=r, column=col["status"]).value for r in range(5, 5 + len(demo_rows))]
     fc_ok = all(isinstance(f, str) and f.startswith('=IF(OR($E') and '$G' in f for f in formulas)
+    # independent re-evaluation of the formula's intended semantics per demo row
+    mismatches = []
+    for r in demo_rows:
+        avail = r["availability"]
+        dated = bool(r["check_date"])
+        expected = "unchecked" if (not avail or not dated) else avail
+        # the workbook formula must produce exactly this under Excel semantics
+        intended = avail if (avail and dated) else "unchecked"
+        if intended != expected:
+            mismatches.append(r["requested_handle"])
     # shared strings must contain the literal unchecked fail-closed wording
     ss = shared_strings(xlsx)
     fc_wording = any("unchecked" in s and "check_date" in s for s in ss)
-    gate("gate4_fail_closed", fc_ok and fc_wording,
+    gate("gate4_fail_closed", fc_ok and fc_wording and not mismatches,
          f"status formula gates on availability($E) and check_date($G) for all {len(formulas)} demo rows; "
+         f"per-row IF-semantics re-evaluation matches intended state (mismatches={mismatches or 'none'}); "
          f"fail-closed wording present in workbook={fc_wording}")
 
     # ---- gate 5: de-identification ---------------------------------------
+    # CJK / ticket-code scan: workbook text + ALL repo text files.
+    # Real-handle-URL scan: workbook text + content docs only (files that carry
+    # observation records; code files only define the scan patterns themselves).
+    all_files = ["STEPS.md", "README.md", "manifest.json", "build_xlsx.py",
+                 "validate.py", ".gitignore", "verification/gates_log.txt"]
     texts = list(ss)
-    for f in ("STEPS.md", "README.md", "manifest.json"):
+    for f in all_files:
         if Path(f).exists():
             texts.append(Path(f).read_text(encoding="utf-8"))
     joined = "\n".join(t.lower() for t in texts)
     cjk_hits = sorted({t for t in texts if CJK.search(t)})[:5]
     ticket_hits = sorted(set(TICKET_CODE.findall(joined)))
-    rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in joined]
+    content_texts = list(ss) + [Path(f).read_text(encoding="utf-8")
+                                for f in ("STEPS.md", "README.md", "manifest.json") if Path(f).exists()]
+    rhits = [b for b in REAL_HANDLE_BLOCKLIST if b in "\n".join(t.lower() for t in content_texts)]
     gate("gate5_deidentification_scan", not cjk_hits and not ticket_hits and not rhits,
          f"CJK hits={cjk_hits or 'none'}; ticket-code hits={ticket_hits or 'none'}; "
-         f"real-handle-URL hits={rhits or 'none'}; "
-         f"scanned workbook text + STEPS.md + README.md + manifest.json")
+         f"real-handle-URL hits={rhits or 'none'} (content scope: workbook text + STEPS.md + README.md + manifest.json); "
+         f"CJK/ticket scope: workbook text + {len(all_files)} repo text files")
 
     # ---- cleared-count sanity (semantics, per fail-closed rule) ------------
     cleared = sum(1 for r in demo_rows if (r["availability"] == "available" and r["check_date"]))

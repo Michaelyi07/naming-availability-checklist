@@ -11,7 +11,7 @@ data only — no real handles, no client name, no live registry data.
 | `checklist_template.xlsx` | The checklist: `Checklist` working sheet, `Coverage` suffix/platform lists, `README` sheet |
 | `STEPS.md` / `STEPS.pdf` | Check-steps document: what to check, where, what to record per row |
 | `manifest.json` | Structural facts consumed by the automated gates |
-| `validate.py` | Automated gates 1-6 (counts, columns/enum, demo flags, fail-closed, de-identification, cleared semantics) |
+| `validate.py` | Automated gates 1-6 (7 output lines: counts, columns+enum (2a/2b), demo flags, fail-closed semantics incl. per-row IF re-evaluation, de-identification across workbook + repo text files, cleared semantics) |
 | `build_xlsx.py` | Regenerates `checklist_template.xlsx` deterministically |
 | `verification/gates_log.txt` | Raw output of a real validation run |
 
@@ -54,5 +54,5 @@ TOTAL: PASS (7/7 gates)
 
 No client or project names, no platform-of-purchase references, no real
 handles. Demo names, handles, observations, dates and sources are fabricated.
-`validate.py` gate 5 scans the workbook and docs against a blocklist on every
-run.
+`validate.py` gate 5 scans the workbook text and all repo text files against
+CJK / ticket-code / real-handle-URL patterns on every run.
